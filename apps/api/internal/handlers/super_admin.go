@@ -38,7 +38,7 @@ func IsSuperAdminRequest(r *http.Request, db *database.DB) bool {
 		return true
 	}
 	adminPhone := r.URL.Query().Get("admin_phone")
-	if strings.HasSuffix(adminPhone, "999992524") || strings.HasSuffix(adminPhone, "959595959") {
+	if strings.HasSuffix(adminPhone, "999992524") || strings.HasSuffix(adminPhone, "959595959") || strings.HasSuffix(adminPhone, "978787878") {
 		return true
 	}
 	if adminID != "" && db != nil {
