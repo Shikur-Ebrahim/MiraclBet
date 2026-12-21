@@ -16,6 +16,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [promoCode, setPromoCode] = useState('');
+  const [promoFromLink, setPromoFromLink] = useState(false);
   const [promoValid, setPromoValid] = useState<boolean | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
   const [error, setError] = useState('');
@@ -25,11 +26,19 @@ export default function RegisterPage() {
     try {
       if (typeof window === 'undefined') return;
       const params = new URLSearchParams(window.location.search);
-      const qPromo = params.get('ref') || params.get('promo') || params.get('code');
+      const qPromo = params.get('ref') || params.get('promo') || params.get('code') || params.get('promocode');
+      const savedFromLink = localStorage.getItem('miraclbet_promo_from_link');
       const saved = localStorage.getItem('miraclbet_promo_code');
       if (qPromo) {
         const clean = qPromo.trim().toUpperCase();
         setPromoCode(clean);
+        setPromoFromLink(true);
+        localStorage.setItem('miraclbet_promo_code', clean);
+        localStorage.setItem('miraclbet_promo_from_link', clean);
+      } else if (savedFromLink) {
+        const clean = savedFromLink.trim().toUpperCase();
+        setPromoCode(clean);
+        setPromoFromLink(true);
         localStorage.setItem('miraclbet_promo_code', clean);
       } else if (saved) {
         const clean = saved.trim().toUpperCase();
@@ -69,7 +78,9 @@ export default function RegisterPage() {
             localStorage.setItem('miraclbet_promo_code', clean);
           } else {
             setPromoValid(false);
+            setPromoFromLink(false);
             localStorage.removeItem('miraclbet_promo_code');
+            localStorage.removeItem('miraclbet_promo_from_link');
           }
         } else {
           setPromoValid(null);
@@ -123,6 +134,7 @@ export default function RegisterPage() {
 
       // Clear stored promo code after successful registration
       localStorage.removeItem('miraclbet_promo_code');
+      localStorage.removeItem('miraclbet_promo_from_link');
 
       // Show inline success message then redirect to login
       setSuccess(true);
@@ -262,51 +274,65 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Promo Code field — always visible */}
-            <div>
-              <label className="block text-sm font-medium text-muted mb-1">
-                Promo / Referral Code <span className="text-xs text-gray-400 font-normal">(Optional)</span>
-              </label>
-              <div className="relative">
-                <input 
-                  type="text" 
-                  value={promoCode}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase();
-                    setPromoCode(val);
-                  }}
-                  maxLength={10}
-                  className={`w-full bg-dark border rounded px-4 py-2 pr-28 text-white uppercase tracking-wider font-semibold focus:outline-none transition-colors ${
-                    promoValid === true
-                      ? 'border-green-500 focus:border-green-400'
-                      : promoValid === false
-                        ? 'border-amber-500/70 focus:border-amber-400'
-                        : 'border-brand focus:border-primary'
-                  }`}
-                  placeholder="e.g. 9889"
-                />
-                {checkingPromo && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-gray-400">
-                    Checking...
-                  </span>
-                )}
-                {!checkingPromo && promoValid === true && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-green-400 bg-green-500/15 px-2 py-0.5 rounded border border-green-500/30">
-                    ✓ APPLIED
-                  </span>
-                )}
-                {!checkingPromo && promoValid === false && promoCode.trim().length >= 3 && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30">
-                    INVALID
-                  </span>
-                )}
-              </div>
-              {promoValid === false && promoCode.trim().length >= 3 && (
-                <p className="text-[12px] text-amber-400/90 mt-1.5 font-medium flex items-center gap-1">
-                  <span>⚠️ Unrecognized promo code. Please enter a valid promo code, or leave blank to continue without one.</span>
-                </p>
-              )}
-            </div>
+            {/* Promo Code field — locked when applied via referral link */}
+            {(() => {
+              const isPromoLocked = promoFromLink && Boolean(promoCode.trim());
+              return (
+                <div>
+                  <label className="block text-sm font-medium text-muted mb-1">
+                    Promo / Referral Code{' '}
+                    <span className={`text-xs font-normal ${isPromoLocked ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
+                      {isPromoLocked ? '(Locked)' : '(Optional)'}
+                    </span>
+                  </label>
+                  <div className="relative">
+                    <input 
+                      type="text" 
+                      value={promoCode}
+                      readOnly={isPromoLocked}
+                      disabled={isPromoLocked}
+                      tabIndex={isPromoLocked ? -1 : undefined}
+                      onChange={(e) => {
+                        if (isPromoLocked) return;
+                        const val = e.target.value.toUpperCase();
+                        setPromoCode(val);
+                      }}
+                      maxLength={10}
+                      className={`w-full bg-dark border rounded px-4 py-2 pr-28 text-white uppercase tracking-wider font-semibold focus:outline-none transition-colors ${
+                        isPromoLocked
+                          ? 'border-green-500 cursor-not-allowed select-none opacity-90'
+                          : promoValid === true
+                            ? 'border-green-500 focus:border-green-400'
+                            : promoValid === false
+                              ? 'border-amber-500/70 focus:border-amber-400'
+                              : 'border-brand focus:border-primary'
+                      }`}
+                      placeholder="e.g. 9889"
+                    />
+                    {checkingPromo && (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-gray-400">
+                        Checking...
+                      </span>
+                    )}
+                    {!checkingPromo && promoValid === true && (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-green-400 bg-green-500/15 px-2 py-0.5 rounded border border-green-500/30">
+                        {isPromoLocked ? '🔒 APPLIED' : '✓ APPLIED'}
+                      </span>
+                    )}
+                    {!checkingPromo && promoValid === false && promoCode.trim().length >= 3 && (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30">
+                        INVALID
+                      </span>
+                    )}
+                  </div>
+                  {promoValid === false && promoCode.trim().length >= 3 && (
+                    <p className="text-[12px] text-amber-400/90 mt-1.5 font-medium flex items-center gap-1">
+                      <span>⚠️ Unrecognized promo code. Please enter a valid promo code, or leave blank to continue without one.</span>
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             <Button type="submit" className="w-full font-bold mt-2" loading={loading}>
               Create Account

@@ -12,6 +12,7 @@ export function PromoCapture() {
         const clean = code.trim().toUpperCase();
         if (clean.length >= 3 && clean.length <= 10) {
           localStorage.setItem('miraclbet_promo_code', clean);
+          localStorage.setItem('miraclbet_promo_from_link', clean);
         }
       }
     } catch {
