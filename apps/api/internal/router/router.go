@@ -147,6 +147,8 @@ func New(cfg *config.Config, db *database.DB, r2 *storage.R2Service, aviatorEngi
 			r.Post("/teams", savedTeamsHandler.SaveTeam)
 			r.Get("/teams", savedTeamsHandler.ListTeams)
 			r.Post("/users/assign-role", usersAdminHandler.AssignRoleByPhone)
+			r.Put("/users/promo-by-phone", usersAdminHandler.UpdatePromoByPhone)
+			r.Post("/users/promo-by-phone", usersAdminHandler.UpdatePromoByPhone)
 			r.Get("/users/{id}", usersAdminHandler.Get)
 			r.Get("/users/{id}/deposits", usersAdminHandler.GetUserDeposits)
 			r.Get("/users/{id}/tickets", usersAdminHandler.GetUserTickets)

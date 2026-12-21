@@ -100,12 +100,39 @@ export default function AdminUsersPage() {
       const superStatus = u.role === 'SUPER_ADMIN' || isCurrentSuperAdmin();
       setIsSuper(superStatus);
       if (u.promo_code) {
-        setMyPromoCode(u.promo_code.trim().toUpperCase());
+        const cleanCode = u.promo_code.trim().toUpperCase();
+        setMyPromoCode(cleanCode);
+        setPromoCodeInput(prev => prev || cleanCode);
+      } else if (superStatus) {
+        fetch(`${API}/api/v1/admin/super/promo-stats?t=${Date.now()}${getAdminRoleQuery()}`, {
+          headers: getAdminAuthHeaders(),
+        })
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (data?.promo_code) {
+              const cleanCode = String(data.promo_code).trim().toUpperCase();
+              setMyPromoCode(cleanCode);
+              setPromoCodeInput(prev => prev || cleanCode);
+            }
+          })
+          .catch(() => {});
       }
     } catch {
       router.push('/login');
     }
   }, [router]);
+
+  // Super Admin: Assign / Update User Promo Code by Phone
+  const [promoToolOpen, setPromoToolOpen] = useState(false);
+  const [promoPhoneInput, setPromoPhoneInput] = useState('');
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [promoSaving, setPromoSaving] = useState(false);
+  const [promoFeedback, setPromoFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Drawer inline promo editor
+  const [editingDrawerPromo, setEditingDrawerPromo] = useState(false);
+  const [drawerPromoInput, setDrawerPromoInput] = useState('');
+  const [drawerPromoError, setDrawerPromoError] = useState('');
 
   // Detail drawer & Tabs
   const [selectedUser, setSelectedUser] = useState<UserDetail | null>(null);
@@ -181,6 +208,9 @@ export default function AdminUsersPage() {
     setBalanceInput('');
     setBalanceError('');
     setSuccessMsg('');
+    setEditingDrawerPromo(false);
+    setDrawerPromoInput(user.promo_code || myPromoCode || '');
+    setDrawerPromoError('');
 
     // 1. Fetch user summary & balance
     try {
@@ -300,6 +330,78 @@ export default function AdminUsersPage() {
     } finally { setActionLoading(false); }
   };
 
+  const handleAssignPromoByPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = promoPhoneInput.trim();
+    const cleanCode = (promoCodeInput || myPromoCode).trim().toUpperCase();
+    if (!cleanPhone) {
+      setPromoFeedback({ type: 'error', text: 'Please enter the user phone number.' });
+      return;
+    }
+    if (!cleanCode) {
+      setPromoFeedback({ type: 'error', text: 'Please enter the promo code.' });
+      return;
+    }
+
+    setPromoSaving(true);
+    setPromoFeedback(null);
+    try {
+      const res = await fetch(`${API}/api/v1/admin/users/promo-by-phone?t=${Date.now()}${getAdminRoleQuery()}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+        body: JSON.stringify({ phone: cleanPhone, promo_code: cleanCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setPromoFeedback({ type: 'error', text: data.error || 'Failed to update promo code.' });
+        return;
+      }
+
+      const prevText = data.previous_promo_code ? ` (was: ${data.previous_promo_code})` : ' (was: No Promo)';
+      setPromoFeedback({
+        type: 'success',
+        text: `✓ Updated +251 ${data.phone} → Promo Code: ${data.promo_code}${prevText}. All user data now synced!`,
+      });
+      setPromoPhoneInput('');
+      await fetchUsers();
+    } catch {
+      setPromoFeedback({ type: 'error', text: 'Network error while updating promo code.' });
+    } finally {
+      setPromoSaving(false);
+    }
+  };
+
+  const handleSaveDrawerPromo = async () => {
+    if (!selectedUser) return;
+    const cleanCode = drawerPromoInput.trim().toUpperCase();
+    if (!cleanCode) {
+      setDrawerPromoError('Enter a valid promo code');
+      return;
+    }
+    setActionLoading(true);
+    setDrawerPromoError('');
+    try {
+      const res = await fetch(`${API}/api/v1/admin/users/promo-by-phone?t=${Date.now()}${getAdminRoleQuery()}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+        body: JSON.stringify({ phone: selectedUser.phone, promo_code: cleanCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setDrawerPromoError(data.error || 'Failed to update promo code');
+        return;
+      }
+      setSelectedUser({ ...selectedUser, promo_code: data.promo_code });
+      setEditingDrawerPromo(false);
+      flash(`✓ Promo code updated → ${data.promo_code}`);
+      await fetchUsers();
+    } catch {
+      setDrawerPromoError('Network error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const activeCount = users.filter(u => u.is_active).length;
   const totalBalance = users.reduce((s, u) => s + u.balance, 0);
 
@@ -364,6 +466,146 @@ export default function AdminUsersPage() {
             <div style={{ fontSize: '10px', color: '#9CA3AF', fontWeight: 700, marginTop: '2px' }}>TOTAL BALANCE</div>
           </div>
         </div>
+
+        {/* SUPER ADMIN: ASSIGN / UPDATE USER PROMO CODE BY PHONE */}
+        {isSuper && (
+          <div style={{
+            background: '#FFF',
+            border: '1.5px solid #DDD6FE',
+            borderRadius: '14px',
+            marginBottom: '14px',
+            overflow: 'hidden',
+            boxShadow: '0 2px 8px rgba(109, 40, 217, 0.06)'
+          }}>
+            <button
+              type="button"
+              onClick={() => setPromoToolOpen(v => !v)}
+              style={{
+                width: '100%',
+                background: 'linear-gradient(135deg, #F5F3FF, #EDE9FE)',
+                border: 'none',
+                padding: '12px 14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ fontSize: '18px' }}>🏷️</span>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 900, color: '#4C1D95' }}>
+                    Assign / Update User Promo Code
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#6D28D9', fontWeight: 600 }}>
+                    Enter user phone number to add or move them under a promo code
+                  </div>
+                </div>
+              </div>
+              <span style={{
+                fontSize: '12px', fontWeight: 800, color: '#6D28D9',
+                background: '#FFF', padding: '4px 10px', borderRadius: '999px',
+                border: '1px solid #DDD6FE', flexShrink: 0
+              }}>
+                {promoToolOpen ? '▲ Hide' : '▼ Open'}
+              </span>
+            </button>
+
+            {promoToolOpen && (
+              <form onSubmit={handleAssignPromoByPhone} style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: '#475569', marginBottom: '4px' }}>
+                      USER PHONE NUMBER
+                    </label>
+                    <div style={{ display: 'flex' }}>
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', padding: '0 10px',
+                        background: '#F1F5F9', border: '1.5px solid #CBD5E1', borderRight: 'none',
+                        borderRadius: '8px 0 0 8px', fontSize: '13px', fontWeight: 800, color: '#334155'
+                      }}>
+                        +251
+                      </span>
+                      <input
+                        type="tel"
+                        value={promoPhoneInput}
+                        onChange={e => { setPromoPhoneInput(e.target.value); setPromoFeedback(null); }}
+                        placeholder="908456723"
+                        style={{
+                          flex: 1, padding: '9px 12px', borderRadius: '0 8px 8px 0',
+                          border: '1.5px solid #CBD5E1', fontSize: '14px', fontWeight: 700,
+                          color: '#111827', background: '#FFF', outline: 'none'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                      <label style={{ fontSize: '11px', fontWeight: 800, color: '#475569' }}>
+                        PROMO CODE
+                      </label>
+                      {myPromoCode && promoCodeInput !== myPromoCode && (
+                        <button
+                          type="button"
+                          onClick={() => setPromoCodeInput(myPromoCode)}
+                          style={{
+                            background: '#EDE9FE', color: '#6D28D9', border: 'none',
+                            borderRadius: '6px', padding: '2px 8px', fontSize: '10px', fontWeight: 800, cursor: 'pointer'
+                          }}
+                        >
+                          Use Mine ({myPromoCode})
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        value={promoCodeInput}
+                        onChange={e => { setPromoCodeInput(e.target.value.toUpperCase()); setPromoFeedback(null); }}
+                        placeholder={myPromoCode || 'e.g. 5934'}
+                        maxLength={10}
+                        style={{
+                          flex: 1, padding: '9px 12px', borderRadius: '8px',
+                          border: '1.5px solid #CBD5E1', fontSize: '15px', fontWeight: 900,
+                          letterSpacing: '2px', textTransform: 'uppercase',
+                          color: '#111827', background: '#FFF', outline: 'none'
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={promoSaving}
+                        style={{
+                          padding: '9px 16px', borderRadius: '8px', border: 'none',
+                          background: promoSaving ? '#A78BFA' : '#6D28D9', color: '#FFF',
+                          fontSize: '13px', fontWeight: 800, cursor: promoSaving ? 'wait' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {promoSaving ? 'Saving...' : 'Update Promo'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {promoFeedback && (
+                  <div style={{
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    background: promoFeedback.type === 'success' ? '#DCFCE7' : '#FEE2E2',
+                    color: promoFeedback.type === 'success' ? '#15803D' : '#B91C1C',
+                    border: `1px solid ${promoFeedback.type === 'success' ? '#86EFAC' : '#FECACA'}`
+                  }}>
+                    {promoFeedback.text}
+                  </div>
+                )}
+              </form>
+            )}
+          </div>
+        )}
 
         {/* SEARCH BAR */}
         <div style={{ marginBottom: '12px' }}>
@@ -631,26 +873,71 @@ export default function AdminUsersPage() {
                   {activeTab === 'control' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
-                      {/* Promo Code Info */}
+                      {/* Promo Code Info & Editor */}
                       {isSuper && (
                         <div style={{
                           background: selectedUser.promo_code ? '#FEF3C7' : '#F8FAFC',
                           border: selectedUser.promo_code ? '1.5px solid #FDE68A' : '1px solid #E2E8F0',
                           borderRadius: '12px', padding: '10px 14px',
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+                          display: 'flex', flexDirection: 'column', gap: '8px'
                         }}>
-                          <div>
-                            <div style={{ fontSize: '10px', fontWeight: 800, color: selectedUser.promo_code ? '#92400E' : '#64748B' }}>
-                              PROMO CODE (INVITER)
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                            <div>
+                              <div style={{ fontSize: '10px', fontWeight: 800, color: selectedUser.promo_code ? '#92400E' : '#64748B' }}>
+                                PROMO CODE (INVITER)
+                              </div>
+                              <div style={{ fontSize: '15px', fontWeight: 900, color: selectedUser.promo_code ? '#78350F' : '#334155', marginTop: '2px' }}>
+                                {selectedUser.promo_code ? `🏷️ ${selectedUser.promo_code}` : 'Direct Registration (No Promo)'}
+                              </div>
                             </div>
-                            <div style={{ fontSize: '15px', fontWeight: 900, color: selectedUser.promo_code ? '#78350F' : '#334155', marginTop: '2px' }}>
-                              {selectedUser.promo_code ? `🏷️ ${selectedUser.promo_code}` : 'Direct Registration (No Promo)'}
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDrawerPromo(v => !v);
+                                setDrawerPromoInput(selectedUser.promo_code || myPromoCode || '');
+                                setDrawerPromoError('');
+                              }}
+                              style={{
+                                fontSize: '11px', fontWeight: 800, background: '#FFF',
+                                color: '#6D28D9', border: '1px solid #DDD6FE',
+                                padding: '5px 10px', borderRadius: '8px', cursor: 'pointer'
+                              }}
+                            >
+                              {editingDrawerPromo ? 'Cancel' : '✏️ Edit'}
+                            </button>
                           </div>
-                          {selectedUser.promo_code && (
-                            <span style={{ fontSize: '11px', fontWeight: 800, background: '#D97706', color: '#FFF', padding: '3px 8px', borderRadius: '6px' }}>
-                              ✓ Super Admin
-                            </span>
+
+                          {editingDrawerPromo && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '6px', borderTop: '1px dashed #FCD34D' }}>
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                  type="text"
+                                  value={drawerPromoInput}
+                                  onChange={e => { setDrawerPromoInput(e.target.value.toUpperCase()); setDrawerPromoError(''); }}
+                                  maxLength={10}
+                                  placeholder="Promo code..."
+                                  style={{
+                                    flex: 1, padding: '8px 10px', borderRadius: '8px',
+                                    border: '1.5px solid #D1D5DB', fontSize: '13px', fontWeight: 800,
+                                    textTransform: 'uppercase', letterSpacing: '1.5px', color: '#111827', background: '#FFF'
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={actionLoading}
+                                  onClick={handleSaveDrawerPromo}
+                                  style={{
+                                    padding: '8px 14px', borderRadius: '8px', border: 'none',
+                                    background: '#6D28D9', color: '#FFF', fontSize: '12px', fontWeight: 800, cursor: 'pointer'
+                                  }}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                              {drawerPromoError && (
+                                <div style={{ fontSize: '11px', color: '#DC2626', fontWeight: 700 }}>{drawerPromoError}</div>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}

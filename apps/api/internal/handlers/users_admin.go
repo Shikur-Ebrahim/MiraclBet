@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -357,6 +358,111 @@ func (h *UsersAdminHandler) AssignRoleByPhone(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Role assigned successfully"})
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": msg})
+}
+
+// UpdatePromoByPhone — assigns or updates a user's promo code by phone number (SUPER_ADMIN only)
+func (h *UsersAdminHandler) UpdatePromoByPhone(w http.ResponseWriter, r *http.Request) {
+	if !IsSuperAdminRequest(r, h.db) {
+		writeJSONError(w, http.StatusForbidden, "Super Admin access required")
+		return
+	}
+
+	var req struct {
+		Phone     string `json:"phone"`
+		PromoCode string `json:"promo_code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	rawPhone := strings.TrimSpace(req.Phone)
+	rawPhone = strings.ReplaceAll(rawPhone, " ", "")
+	rawPhone = strings.ReplaceAll(rawPhone, "-", "")
+	if rawPhone == "" {
+		writeJSONError(w, http.StatusBadRequest, "Phone number is required")
+		return
+	}
+
+	phone := rawPhone
+	if strings.HasPrefix(phone, "+251") {
+		phone = phone[4:]
+	} else if strings.HasPrefix(phone, "251") && len(phone) > 9 {
+		phone = phone[3:]
+	} else if strings.HasPrefix(phone, "0") && len(phone) > 9 {
+		phone = phone[1:]
+	}
+
+	callerPromo := GetSuperAdminPromoCode(r, h.db)
+	cleanPromo := strings.ToUpper(strings.TrimSpace(req.PromoCode))
+	if cleanPromo == "" {
+		cleanPromo = callerPromo
+	}
+	if cleanPromo == "" {
+		writeJSONError(w, http.StatusBadRequest, "Promo code is required")
+		return
+	}
+
+	// Verify promo code belongs to a registered SUPER_ADMIN or super_admin_promo_code setting
+	if cleanPromo != callerPromo {
+		var validPromo bool
+		_ = h.db.Pool.QueryRow(r.Context(), `
+			SELECT EXISTS (
+				SELECT 1 FROM users
+				WHERE role = 'SUPER_ADMIN'
+				  AND UPPER(COALESCE(promo_code, '')) = $1
+				UNION
+				SELECT 1 FROM settings
+				WHERE key = 'super_admin_promo_code'
+				  AND UPPER(COALESCE(value, '')) = $1
+			)
+		`, cleanPromo).Scan(&validPromo)
+		if !validPromo {
+			writeJSONError(w, http.StatusBadRequest, "Invalid promo code. Enter a valid Super Admin promo code.")
+			return
+		}
+	}
+
+	var userID, userPhone, userRole, prevPromo string
+	err := h.db.Pool.QueryRow(r.Context(), `
+		SELECT id, phone, role::text, COALESCE(promo_code, '')
+		FROM users
+		WHERE phone = $1 OR phone = $2
+		LIMIT 1
+	`, phone, rawPhone).Scan(&userID, &userPhone, &userRole, &prevPromo)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "User not found with this phone number")
+		return
+	}
+
+	if userRole == "SUPER_ADMIN" {
+		writeJSONError(w, http.StatusBadRequest, "Cannot modify promo code of a Super Admin account")
+		return
+	}
+
+	_, err = h.db.Pool.Exec(r.Context(), `
+		UPDATE users SET promo_code = $1, updated_at = NOW() WHERE id = $2
+	`, cleanPromo, userID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Failed to update promo code: "+err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":             true,
+		"user_id":             userID,
+		"phone":               userPhone,
+		"promo_code":          cleanPromo,
+		"previous_promo_code": prevPromo,
+		"message":             "Promo code updated successfully",
+	})
 }
 
 type UserDepositItem struct {
