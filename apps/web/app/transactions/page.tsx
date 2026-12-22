@@ -17,9 +17,26 @@ type Transaction = {
 
 const STATUS_MAP: Record<string, { bg: string; text: string; border: string; label: string }> = {
   pending:  { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A', label: 'Pending' },
-  accepted: { bg: '#F0FDF4', text: '#059669', border: '#A7F3D0', label: 'Completed' },
+  accepted: { bg: '#F0FDF4', text: '#059669', border: '#A7F3D0', label: 'Success' },
   rejected: { bg: '#FEF2F2', text: '#DC2626', border: '#FECACA', label: 'Rejected' },
 };
+
+function EyeIcon({ revealed }: { revealed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" style={{ width: '18px', height: '18px' }} fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+      {revealed
+        ? <circle cx="12" cy="12" r="3" />
+        : <><path d="M3 3l18 18" /><circle cx="12" cy="12" r="3" /></>}
+    </svg>
+  );
+}
+
+function maskAccount(num?: string) {
+  if (!num) return '';
+  if (num.length <= 4) return '••••';
+  return num.slice(0, 4) + ' ••••••';
+}
 
 function ArrowUpIcon({ color }: { color: string }) {
   return (
@@ -78,8 +95,9 @@ export default function TransactionsPage() {
   const [txns, setTxns] = useState<Transaction[]>([]);
   const [filtered, setFiltered] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'deposit' | 'withdrawal'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'deposit' | 'withdrawal'>('withdrawal');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [revealedAcct, setRevealedAcct] = useState<string | null>(null);
 
   const totalDeposited = txns.filter(t => t.type === 'deposit' && t.status === 'accepted').reduce((s, t) => s + t.amount, 0);
   const totalWithdrawn = txns.filter(t => t.type === 'withdrawal' && t.status === 'accepted').reduce((s, t) => s + t.amount, 0);
@@ -274,12 +292,24 @@ export default function TransactionsPage() {
                                     <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>{txn.account_name}</span>
                                   </div>
                                 )}
-                                {txn.account_number && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Account Number</span>
-                                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#2563EB' }}>{txn.account_number}</span>
-                                  </div>
-                                )}
+                                {txn.account_number && (() => {
+                                  const isRevealed = revealedAcct === txn.id;
+                                  return (
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Account Number</span>
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                        <span style={{ fontSize: '13px', fontWeight: 800, color: '#2563EB' }}>{isRevealed ? txn.account_number : maskAccount(txn.account_number)}</span>
+                                        <button
+                                          onClick={(e) => { e.stopPropagation(); setRevealedAcct(isRevealed ? null : txn.id); }}
+                                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2563EB', display: 'flex', padding: '2px' }}
+                                          aria-label="Toggle account number"
+                                        >
+                                          <EyeIcon revealed={isRevealed} />
+                                        </button>
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                   <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Status</span>
                                   <span style={{ fontSize: '13px', fontWeight: 700, color: statusStyle.text }}>{statusStyle.label}</span>
