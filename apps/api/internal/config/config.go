@@ -55,7 +55,7 @@ func Load() (*Config, error) {
 
         JWTSecret: getEnv("JWT_SECRET", ""),
 
-        CORSAllowedOrigins: parseCORSOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
+        CORSAllowedOrigins: parseCORSOrigins(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,https://miraclbet.com,https://*.vercel.app")),
 
         FootballAPIBaseURL:    getEnv("FOOTBALL_API_BASE_URL", ""),
         FootballAPIKey:        getEnv("FOOTBALL_API_KEY", ""),

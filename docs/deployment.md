@@ -137,7 +137,7 @@ NEXT_PUBLIC_SITE_URL=https://yourdomain.com
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key (secret) |
 | `JWT_SECRET` | Yes | Random secret for JWT signing |
-| `CORS_ALLOWED_ORIGINS` | Yes | Comma-separated allowed origins |
+| `CORS_ALLOWED_ORIGINS` | Yes | Comma-separated allowed origins. Include the main domain **and** the Vercel wildcard so preview/vercel links can reach the API: `http://localhost:3000,https://miraclbet.com,https://*.vercel.app` |
 | `FOOTBALL_API_BASE_URL` | Later | Football data provider URL |
 | `FOOTBALL_API_KEY` | Later | Football API key (never expose) |
 | `FOOTBALL_API_DAILY_LIMIT` | No | Default: 7500 |
