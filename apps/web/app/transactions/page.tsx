@@ -278,18 +278,18 @@ export default function TransactionsPage() {
                             <div style={{ padding: '0 16px 14px', borderTop: '1px solid #F1F5F9' }}>
                               <div style={{ height: '12px' }} />
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Type</span>
-                                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', textTransform: 'capitalize' }}>{txn.type}</span>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                                  <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600, flexShrink: 0 }}>Type</span>
+                                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', textTransform: 'capitalize', textAlign: 'right', minWidth: 0, wordBreak: 'break-word' }}>{txn.type}</span>
                                 </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Provider</span>
-                                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>{txn.provider_name}</span>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                                  <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600, flexShrink: 0 }}>Provider</span>
+                                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', textAlign: 'right', minWidth: 0, wordBreak: 'break-word', flex: 1 }}>{txn.provider_name}</span>
                                 </div>
                                 {txn.account_name && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Account Name</span>
-                                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>{txn.account_name}</span>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                                    <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600, flexShrink: 0 }}>Account Name</span>
+                                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', textAlign: 'right', minWidth: 0, wordBreak: 'break-word', flex: 1 }}>{txn.account_name}</span>
                                   </div>
                                 )}
                                 {txn.account_number && (() => {
@@ -298,7 +298,7 @@ export default function TransactionsPage() {
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                       <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: 600 }}>Account Number</span>
                                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                        <span style={{ fontSize: '13px', fontWeight: 800, color: '#2563EB' }}>{isRevealed ? txn.account_number : maskAccount(txn.account_number)}</span>
+                                        <span style={{ fontSize: '13px', fontWeight: 800, color: '#2563EB', wordBreak: 'break-all', textAlign: 'right', minWidth: 0, flex: '0 1 auto', maxWidth: '70%' }}>{isRevealed ? txn.account_number : maskAccount(txn.account_number)}</span>
                                         <button
                                           onClick={(e) => { e.stopPropagation(); setRevealedAcct(isRevealed ? null : txn.id); }}
                                           style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2563EB', display: 'flex', padding: '2px' }}
